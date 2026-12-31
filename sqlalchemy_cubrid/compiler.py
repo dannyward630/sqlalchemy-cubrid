@@ -1228,12 +1228,17 @@ class CubridDDLCompiler(compiler.DDLCompiler):
                 if isinstance(getattr(expr, "element", expr), elements.ColumnClause)
             }
             invalid = sorted(
-                str(key) for key, value in length.items() if type(value) is not int or value < 1
+                (str(key), repr(value))
+                for key, value in length.items()
+                if type(value) is not int or value < 1
             )
             if invalid:
                 raise CompileError(
                     "cubrid_length needs a positive integer per column key; got %s for %s"
-                    % (", ".join(repr(length[key]) for key in invalid), ", ".join(invalid))
+                    % (
+                        ", ".join(value for _, value in invalid),
+                        ", ".join(key for key, _ in invalid),
+                    )
                 )
             unknown = sorted(str(key) for key in length if key not in plain)
             if unknown:

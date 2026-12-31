@@ -511,6 +511,19 @@ class TestIndexDialectOptions869:
         with pytest.raises(CompileError, match="positive integer"):
             self._ddl(sa.Index("i10", self._t.c.a, cubrid_length={"a": value}))
 
+    def test_invalid_mapping_reports_original_value_for_non_string_keys(self):
+        a = self._t.c.a
+        for lengths, expected in (
+            ({1: 0}, "0 for 1"),
+            ({a: None}, f"None for {a}"),
+            ({1: 0, "1": 5}, "0 for 1"),
+            ({"1": -1, 1: 0}, "-1, 0 for 1, 1"),
+            ({1: 0, "1": -1}, "-1, 0 for 1, 1"),
+        ):
+            with pytest.raises(CompileError, match="cubrid_length") as exc:
+                self._ddl(sa.Index("ix", a, cubrid_length=lengths))
+            assert str(exc.value).endswith(expected)
+
     @pytest.mark.parametrize("length", [0, -1, "5", 2.5])
     def test_invalid_length_raises(self, length):
         with pytest.raises(CompileError, match="cubrid_length"):
