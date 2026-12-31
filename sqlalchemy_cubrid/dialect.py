@@ -1895,11 +1895,17 @@ class CubridDialect(default.DefaultDialect):
             "NCHAR": NCHAR,
             "NCHAR VARYING": NVARCHAR,
         }
+        if precision is None and (
+            name in string_types or name in ("BIT", "BIT VARYING", "NUMERIC")
+        ):
+            return None
         if name in string_types:
             return string_types[name](length=int(precision))
         if name in ("BIT", "BIT VARYING"):
             return BIT(length=int(precision), varying=name == "BIT VARYING")
         if name == "NUMERIC":
+            if scale is None:
+                return None
             return NUMERIC(precision=int(precision), scale=int(scale))
         if name == "MONETARY":
             return MONETARY()

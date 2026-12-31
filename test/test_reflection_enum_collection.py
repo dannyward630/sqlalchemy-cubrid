@@ -282,6 +282,51 @@ def test_incomplete_or_inconsistent_typed_catalog_fails_closed(member_rows: list
     assert isinstance(coltype, NullType)
 
 
+@pytest.mark.parametrize(
+    ("raw", "row"),
+    [
+        ("SET OF NUMERIC", ("c", "NUMERIC", 10, None, None)),
+        ("SET OF NUMERIC", ("c", "NUMERIC", None, 0, None)),
+        ("SET OF VARCHAR", ("c", "STRING", None, None, None)),
+        ("SET OF BIT VARYING", ("c", "VARBIT", None, None, None)),
+    ],
+)
+def test_missing_member_modifier_warns(raw: str, row: tuple[Any, ...]) -> None:
+    with pytest.warns(sa_exc.SAWarning, match="collection type of column 'c'"):
+        assert isinstance(_reflect_catalog_type(raw, member_rows=[row]), NullType)
+
+
+def test_missing_member_modifier_only_affects_its_collection() -> None:
+    dialect = CubridDialect()
+    connection = MagicMock()
+    connection.execute.side_effect = [
+        [
+            ("c", "SET OF NUMERIC,VARCHAR", "YES", "", None, ""),
+            ("other", "SET OF NUMERIC", "YES", "", None, ""),
+        ],
+        [
+            ("c", "STRING", 20, None, None),
+            ("c", "NUMERIC", None, 2, None),
+            ("other", "NUMERIC", 10, 0, None),
+        ],
+        [],
+    ]
+    with pytest.warns(sa_exc.SAWarning, match="collection type of column 'c'"):
+        columns = dialect.get_columns(connection, "t")
+    assert isinstance(columns[0]["type"], NullType)
+    assert _compiled(dialect, columns[1:]) == {"other": "SET(NUMERIC(10, 0))"}
+
+
+def test_collection_catalog_query_errors_propagate() -> None:
+    connection = MagicMock()
+    connection.execute.side_effect = [
+        [("c", "SET OF NUMERIC", "YES", "", None, "")],
+        sa_exc.DatabaseError("select", {}, RuntimeError("catalog unavailable")),
+    ]
+    with pytest.raises(sa_exc.DatabaseError, match="catalog unavailable"):
+        CubridDialect().get_columns(connection, "t")
+
+
 def test_object_member_preserves_target_class() -> None:
     coltype = _reflect_catalog_type(
         "SET OF OBJECT",
