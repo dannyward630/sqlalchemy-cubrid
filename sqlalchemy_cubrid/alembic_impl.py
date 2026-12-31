@@ -675,11 +675,18 @@ class CubridImpl(DefaultImpl):
         sql = "".join(parts).strip()
         while sql.startswith("(") and sql.endswith(")"):
             depth = 0
+            quoted = False
             for position, char in enumerate(sql):
-                depth += {"(": 1, ")": -1}.get(char, 0)
-                if depth == 0:
-                    break
-            if position != len(sql) - 1:
+                if char == "'":
+                    # A doubled apostrophe toggles twice without consuming any parentheses.
+                    quoted = not quoted
+                elif not quoted and char == "(":
+                    depth += 1
+                elif not quoted and char == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+            if depth or position != len(sql) - 1:
                 break
             sql = sql[1:-1]
         return sql

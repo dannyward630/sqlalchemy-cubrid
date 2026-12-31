@@ -1256,6 +1256,11 @@ class TestCompareIndexShapes869:
         ("sql", "expected"),
         [
             ("((a))", "a"),
+            ("(a = ')')", "a=')'"),
+            ("((a = 'It''s )'))", "a='It''s )'"),
+            ("((a = '('))", "a='('"),
+            ("(a = ')') OR (b = '(')", "(a=')')or(b='(')"),
+            ("(a = '(') OR (b = ')')", "(a='(')or(b=')')"),
             ("(a)+(b)", "(a)+(b)"),
             ("lower([T].[A])", "lower(a)"),
             ("(c > 3)", "c>3"),
@@ -1271,6 +1276,18 @@ class TestCompareIndexShapes869:
         from sqlalchemy_cubrid.alembic_impl import CubridImpl
 
         assert CubridImpl._normalize_index_sql(sql, "t") == expected
+
+    @pytest.mark.parametrize("literal", [")", "("])
+    def test_compare_parentheses_in_quoted_filter(self, literal):
+        model, reflected = self._pair()
+        result = self._impl().compare_indexes(
+            sa.Index("ix", model.c.a, _table=model, cubrid_where="a = ')'"),
+            sa.Index("ix", reflected.c.a, _table=reflected, cubrid_where=f"((a = '{literal}'))"),
+        )
+        if literal == ")":
+            assert result.is_equal
+        else:
+            assert result.is_different
 
     def test_string_literal_change_is_different(self):
         model, reflected = self._pair()
