@@ -1048,6 +1048,33 @@ class TestMergeCompilation:
         with pytest.raises(Exception):
             _compile(stmt)
 
+    @pytest.mark.parametrize("collision", [False, True])
+    def test_merge_column_list_uses_database_names(self, collision):
+        from sqlalchemy_cubrid.dml import merge
+
+        src = Table("src", MetaData(), Column("id", Integer), Column("payload", String(20)))
+        dst = Table(
+            "dst", MetaData(), Column("id", Integer), Column("payload", String(20), key="attr")
+        )
+        if collision:
+            dst.append_column(Column("other", String(20), key="payload"))
+        stmt = merge(dst).using(src).on(dst.c.id == src.c.id)
+        sql = _compile(stmt.when_not_matched_then_insert([src.c.id, src.c.payload]))
+        assert "INSERT (id, payload) VALUES (src.id, src.payload)" in sql
+
+    def test_merge_column_list_rejects_key_without_matching_name(self):
+        from sqlalchemy_cubrid.dml import merge
+
+        src = Table("src", MetaData(), Column("id", Integer), Column("payload", String(20)))
+        dst = Table(
+            "dst", MetaData(), Column("id", Integer), Column("other", String(20), key="payload")
+        )
+        stmt = merge(dst).using(src).on(dst.c.id == src.c.id)
+        with pytest.raises(CompileError, match="column 'payload' not found"):
+            _compile(stmt.when_not_matched_then_insert([src.c.payload]))
+        explicit = stmt.when_not_matched_then_insert({"payload": src.c.payload})
+        assert "INSERT (other) VALUES (src.payload)" in _compile(explicit)
+
     def test_merge_keyed_column_uses_db_name(self):
         """Column('db_name', key='attr_name') should render db_name in SQL."""
         from sqlalchemy_cubrid.dml import merge

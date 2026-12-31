@@ -821,6 +821,14 @@ class CubridCompiler(compiler.SQLCompiler):
 
         target_columns = getattr(target, "c", None)
 
+        # ColumnCollection is keyed by Python attribute, which may name a different
+        # physical column. Only MERGE insert shorthand matches database names.
+        target_by_name = (
+            {col.name: col for col in target_columns}
+            if target_columns is not None and when_not_matched and when_not_matched.get("by_name")
+            else {}
+        )
+
         def _resolve_target_column(column_key: Any, *, by_name: bool = False) -> Any | None:
             if isinstance(column_key, str):
                 if target_columns is not None and column_key in target_columns:
@@ -846,8 +854,9 @@ class CubridCompiler(compiler.SQLCompiler):
                             f"column or the string '{name}'"
                         )
                     raise exc.CompileError(f"MERGE: column '{name}' not found in target table")
-                if name in target_columns:
-                    return target_columns[name]
+                columns = target_by_name if by_name else target_columns
+                if name in columns:
+                    return columns[name]
                 raise exc.CompileError(f"MERGE: column '{name}' not found in target table")
             return None
 
